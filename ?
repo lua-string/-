@@ -1,0 +1,770 @@
+-- LocalScript: put this in StarterPlayer > StarterPlayerScripts
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
+
+local NAME, CAPTION = "AncientHub", "-by itstryss"
+
+local WHITE, GREY, BLACK = Color3.fromRGB(242,242,242), Color3.fromRGB(207,207,207), Color3.new(0,0,0)
+local FONT = Font.new("rbxasset://fonts/families/Nunito.json", Enum.FontWeight.Bold)
+
+local function make(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local function round(o, stroke)
+    make("UICorner", {CornerRadius = UDim.new(0, 10)}, o)
+    if stroke then
+        make("UIStroke", {Color = WHITE, Transparency = 0.75, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
+    end
+    return o
+end
+
+local function box(class, parent, x, y, w, h, extra)
+    local o = make(class, {Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0}, parent)
+    if class ~= "Frame" then
+        o.FontFace, o.TextColor3, o.TextSize, o.Text = FONT, WHITE, 18, ""
+    end
+    for k, v in pairs(extra or {}) do o[k] = v end
+    return o
+end
+
+local function button(parent, text, x, y, w, h)
+    return round(box("TextButton", parent, x, y, w, h, {Text = text, BackgroundTransparency = 0.92}), true)
+end
+
+local gui = make("ScreenGui", {Name = "ClassicWaveUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling},
+    Players.LocalPlayer:WaitForChild("PlayerGui"))
+
+local win = round(box("Frame", gui, 0, 0, 460, 340, {AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = BLACK,
+    BackgroundTransparency = 0, ClipsDescendants = true}), true)
+win.BackgroundColor3 = Color3.fromRGB(2, 3, 6)
+
+-- starry sky behind everything
+local sky = box("Frame", win, 0, 0, 0, 0, {Size = UDim2.fromScale(1, 1), ZIndex = 0})
+local band = box("Frame", sky, 0, 0, 0, 0, {ZIndex = 0,
+    Position = UDim2.fromScale(0, 0.27), Size = UDim2.fromScale(1, 0.45),
+    BackgroundColor3 = Color3.fromRGB(34, 46, 74), BackgroundTransparency = 0})
+make("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1)})}, band)
+
+local stars = {}
+for _ = 1, 150 do
+    local size = math.random() < 0.08 and 2 or 1
+    local star = box("Frame", sky, 0, 0, size, size, {BackgroundColor3 = Color3.fromRGB(200, 215, 255),
+        BackgroundTransparency = math.random(25, 80) / 100})
+    table.insert(stars, {o = star, x = math.random(0, 599), y = math.random(0, 419), speed = math.random(3, 8)})
+end
+
+RunService.RenderStepped:Connect(function()
+    for _, st in ipairs(stars) do
+        st.o.Position = UDim2.fromScale((st.x + os.clock() * st.speed) % 600 / 600, st.y / 420)
+    end
+end)
+
+local vp = workspace.CurrentCamera.ViewportSize
+local base = math.min(1, vp.X / 620, vp.Y / 440)
+local scaler = make("UIScale", {Scale = base}, win)
+
+local bar = round(box("Frame", win, 0, 0, 0, 74, {Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 0.92}))
+local nameHolder = box("Frame", bar, 14, 12, 300, 32)
+local capHolder = box("Frame", bar, 14, 48, 300, 20)
+
+-- one label per letter, so each letter can grow on its own
+local groups = {}
+local function setText(holder, text, size, centered)
+    holder:ClearAllChildren()
+    local list, x = {}, 0
+    for _, code in utf8.codes(text) do
+        local c = utf8.char(code)
+        local params = Instance.new("GetTextBoundsParams")
+        params.Text, params.Font, params.Size, params.Width = c, FONT, size, 100
+        local w = c == " " and size * 0.3 or TextService:GetTextBoundsAsync(params).X
+        table.insert(list, {x = x, w = w, label = box("TextLabel", holder, x, 0, w, holder.Size.Y.Offset,
+            {Text = c, TextSize = size})})
+        x += w
+    end
+    if centered then
+        for _, l in ipairs(list) do
+            l.label.Position = UDim2.fromOffset(l.x + (holder.Size.X.Offset - x) / 2, 0)
+        end
+    end
+    groups[holder] = {list = list, size = size, dark = groups[holder] and groups[holder].dark}
+end
+setText(nameHolder, NAME, 30)
+setText(capHolder, string.sub(CAPTION, 1, 36), 16)
+
+-- every 3 seconds a shine passes; each letter it touches grows, then goes back
+RunService.RenderStepped:Connect(function()
+    for _, g in pairs(groups) do
+        local head = (os.clock() % 3) / 2 * (#g.list + 4) - 2
+        for i, l in ipairs(g.list) do
+            local v = math.max(0, 1 - math.abs(head - (i - 1)) / 2)
+            local from = g.dark and BLACK or Color3.fromRGB(160, 160, 170)
+            local to = g.dark and Color3.fromRGB(90, 90, 100) or Color3.new(1, 1, 1)
+            l.label.TextSize = g.size * (1 + 0.4 * v)
+            l.label.TextColor3 = from:Lerp(to, v)
+        end
+    end
+end)
+
+local body = box("Frame", win, 0, 74, 0, 0, {Size = UDim2.new(1, 0, 1, -74)})
+local pages, tabs, tabText = {}, {}, {}
+
+local TweenService = game:GetService("TweenService")
+local titles = {"Home", "Troll"}
+-- white highlight that slides to the chosen tab
+local slider = round(box("Frame", body, 10, 10, 90, 38, {BackgroundTransparency = 0.1, ZIndex = 1}))
+
+local function show(index)
+    TweenService:Create(slider, TweenInfo.new(0.4, Enum.EasingStyle.Back),
+        {Position = UDim2.fromOffset(10, 10 + (index - 1) * 46)}):Play()
+    for i, page in ipairs(pages) do
+        local selected = i == index
+        page.Visible = selected
+        tabs[i].BackgroundTransparency = selected and 1 or 0.92
+        setText(tabText[i], selected and "★ " .. titles[i] or titles[i], 18, true)
+        groups[tabText[i]].dark = selected
+    end
+end
+
+for i, title in ipairs({"Home", "Troll"}) do
+    tabs[i] = button(body, "", 10, 10 + (i - 1) * 46, 90, 38)
+    tabs[i].ZIndex = 2
+    tabText[i] = box("Frame", tabs[i], 0, 0, 90, 38)
+    setText(tabText[i], title, 18, true)
+    pages[i] = make("ScrollingFrame", {Position = UDim2.fromOffset(112, 10), Size = UDim2.new(1, -116, 1, -20),
+        BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+        ElasticBehavior = Enum.ElasticBehavior.Always, ScrollBarThickness = 4}, body)
+    make("UIPadding", {PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 8)}, pages[i])
+    tabs[i].Activated:Connect(function() show(i) end)
+end
+
+local function label(parent, text, y)
+    return box("TextLabel", parent, 0, y, 0, 30, {Size = UDim2.new(1, 0, 0, 30), Text = text})
+end
+
+-- Home: your avatar, names, subscription, FPS and ping
+do
+    local me = Players.LocalPlayer
+    local home = pages[1]
+    local function card(x, y, w, h)
+        return round(box("Frame", home, x, y, w, h, {BackgroundTransparency = 0.92}), true)
+    end
+    local function line(parent, x, y, w, text, size)
+        return box("TextLabel", parent, x, y, w, size + 6, {Text = text, TextSize = size,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd})
+    end
+    local profile = card(0, 0, 330, 100)
+    local avatar = make("ImageLabel", {Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(80, 80),
+        BackgroundColor3 = Color3.fromRGB(34, 46, 74), BorderSizePixel = 0}, profile)
+    make("UICorner", {CornerRadius = UDim.new(1, 0)}, avatar)
+    task.spawn(function()
+        local ok, image = pcall(function()
+            return Players:GetUserThumbnailAsync(me.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+        end)
+        if ok then avatar.Image = image end
+    end)
+    line(profile, 100, 14, 220, me.DisplayName, 22)
+    line(profile, 100, 42, 220, "@" .. me.Name, 16)
+    local status = line(profile, 100, 66, 220, "", 15)
+    local function updateStatus()
+        local ok, plus = pcall(function() return me.HasRobloxSubscription end)
+        if ok and plus then
+            status.Text = "✦ Subscribed: Roblox Plus"
+        elseif me.MembershipType == Enum.MembershipType.Premium then
+            status.Text = "✦ Premium member"
+        else
+            status.Text = "Not subscribed"
+        end
+    end
+    updateStatus()
+
+    local fps = line(card(0, 110, 160, 56), 14, 16, 140, "FPS: ...", 20)
+    local ping = line(card(170, 110, 160, 56), 14, 16, 140, "Ping: ...", 20)
+    local frames, last = 0, os.clock()
+    RunService.RenderStepped:Connect(function()
+        frames += 1
+        local passed = os.clock() - last
+        if passed < 1 then return end
+        fps.Text = "FPS: " .. math.floor(frames / passed + 0.5)
+        local ok, ms = pcall(function()
+            return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
+        end)
+        ping.Text = "Ping: " .. math.floor(ok and ms or me:GetNetworkPing() * 2000) .. " ms"
+        updateStatus()
+        frames, last = 0, os.clock()
+    end)
+end
+
+show(1)
+
+-- + − × buttons
+local plus = button(bar, "", 0, 0, 34, 34)
+local minus = button(bar, "", 0, 0, 34, 34)
+local close = button(bar, "", 0, 0, 34, 34)
+for i, b in ipairs({plus, minus, close}) do
+    b.Position = UDim2.new(1, -132 + (i - 1) * 42, 0, 20)
+    local holder = box("Frame", b, 0, 0, 34, 34)
+    setText(holder, ({"+", "−", "×"})[i], 32, true)
+end
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local function tween(o, time, goal, style)
+    local t = TweenService:Create(o, TweenInfo.new(time, style or Enum.EasingStyle.Quad), goal)
+    t:Play()
+    return t
+end
+
+local Lighting = game:GetService("Lighting")
+local old = Lighting:FindFirstChild("ClassicWaveBlur")
+if old then old:Destroy() end
+local blur = make("BlurEffect", {Name = "ClassicWaveBlur", Size = 16}, Lighting)
+
+local open = button(gui, "", 0, 0, 52, 52)
+open.AnchorPoint, open.Position = Vector2.new(0.5, 0.5), UDim2.new(0, 62, 0.5, 0)
+open.BackgroundColor3, open.BackgroundTransparency, open.Visible = BLACK, 0.3, false
+local openScale = make("UIScale", {}, open)
+open.BackgroundTransparency = 1
+-- same night sky as the window, with drifting stars
+local mini_sky = make("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(2, 3, 6),
+    BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 0}, open)
+make("UICorner", {CornerRadius = UDim.new(0, 8)}, mini_sky)
+local mini_band = make("Frame", {Position = UDim2.fromScale(0, 0.27), Size = UDim2.fromScale(1, 0.45),
+    BackgroundColor3 = Color3.fromRGB(34, 46, 74), BorderSizePixel = 0}, mini_sky)
+make("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1)})}, mini_band)
+local openStars = {}
+for _ = 1, 18 do
+    local dot = make("Frame", {Size = UDim2.fromOffset(1, 1), BorderSizePixel = 0,
+        BackgroundColor3 = Color3.fromRGB(200, 215, 255)}, mini_sky)
+    table.insert(openStars, {o = dot, x = math.random(0, 51), y = math.random(3, 48), speed = math.random(2, 5)})
+end
+RunService.RenderStepped:Connect(function()
+    for _, st in ipairs(openStars) do
+        st.o.Position = UDim2.fromOffset((st.x + os.clock() * st.speed) % 52, st.y)
+    end
+end)
+setText(make("Frame", {Size = UDim2.fromOffset(52, 52), BackgroundTransparency = 1}, open), "Open", 17, true)
+local big, mini, savedPos = false, false, win.Position
+
+-- keep a window or button fully on the screen
+local function inside(pos, size)
+    local screen = gui.AbsoluteSize
+    local x = pos.X.Scale * screen.X + pos.X.Offset
+    local y = pos.Y.Scale * screen.Y + pos.Y.Offset
+    local hx, hy = size.X / 2, size.Y / 2
+    return UDim2.fromOffset(math.clamp(x, hx, math.max(hx, screen.X - hx)),
+        math.clamp(y, hy, math.max(hy, screen.Y - hy)))
+end
+local function winSize() return Vector2.new(460, mini and 74 or 340) * base end
+local function openSize() return Vector2.new(52, 52) end
+
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+    if not big then win.Position = inside(win.Position, winSize()) end
+    open.Position = inside(open.Position, openSize())
+end)
+
+plus.Activated:Connect(function()
+    if not big then savedPos = win.Position end
+    big, mini = not big, false
+    body.Visible = true
+    tween(blur, 0.3, {Size = 16})
+    local size = big and UDim2.fromScale(1, 1) or UDim2.fromOffset(460, 340)
+    local pos = big and UDim2.fromScale(0.5, 0.5) or inside(savedPos, winSize())
+    tween(win, 0.35, {Size = size, Position = pos}, Enum.EasingStyle.Back)
+    tween(scaler, 0.35, {Scale = big and 1 or base})
+end)
+
+local function hide(rotation)
+    tween(blur, 0.3, {Size = 0})
+    tween(win, 0.3, {Rotation = rotation})
+    tween(scaler, 0.3, {Scale = 0}).Completed:Wait()
+    win.Visible = false
+    open.Position = inside(open.Position, openSize())
+    open.Visible, openScale.Scale = true, 0
+    tween(openScale, 0.4, {Scale = 1}, Enum.EasingStyle.Back)
+end
+minus.Activated:Connect(function()
+    if not big then savedPos = win.Position end
+    big, mini = false, not mini
+    body.Visible = not mini
+    local size = UDim2.fromOffset(460, mini and 74 or 340)
+    tween(win, 0.35, {Size = size, Position = inside(savedPos, winSize())}, Enum.EasingStyle.Back)
+    tween(scaler, 0.35, {Scale = base})
+    tween(blur, 0.3, {Size = mini and 0 or 16})
+end)
+close.Activated:Connect(function() hide(12) end)
+
+-- drag helper: shrinks while held, returns when released, never leaves the screen
+local moved = false
+local function draggable(handle, target, scale, normal, size, locked)
+    local dragInput, dragStart, startPos
+    handle.Active = true
+    handle.InputBegan:Connect(function(input)
+        local kind = input.UserInputType
+        if locked() or dragInput or (kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch) then return end
+        moved = false
+        dragInput, dragStart, startPos = input, input.Position, target.Position
+        tween(scale, 0.2, {Scale = normal() * 0.88})
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragInput then return end
+        if input == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1
+            and input.UserInputType == Enum.UserInputType.MouseMovement) then
+            local d = input.Position - dragStart
+            if d.Magnitude > 6 then moved = true end
+            target.Position = inside(startPos + UDim2.fromOffset(d.X, d.Y), size())
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if not dragInput then return end
+        if input ~= dragInput and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        dragInput = nil
+        if target.Visible then tween(scale, 0.25, {Scale = normal()}, Enum.EasingStyle.Back) end
+    end)
+end
+draggable(bar, win, scaler, function() return base end, winSize, function() return big end)
+draggable(open, open, openScale, function() return 1 end, openSize, function() return false end)
+
+open.Activated:Connect(function()
+    if moved then return end
+    win.Visible, open.Visible, win.Rotation = true, false, 0
+    if not big then win.Position = inside(win.Position, winSize()) end
+    tween(scaler, 0.35, {Scale = big and 1 or base}, Enum.EasingStyle.Back)
+    tween(blur, 0.3, {Size = mini and 0 or 16})
+end)
+
+-- glow ring on the Open button every 3 seconds
+local ring = make("UIStroke", {Color = Color3.fromRGB(190, 215, 255), Thickness = 3,
+    ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, open)
+RunService.RenderStepped:Connect(function()
+    ring.Transparency = 1 - math.max(0, math.sin((os.clock() % 3) / 2 * math.pi)) * 0.7
+end)
+
+-- click sound whenever you touch any part of the UI or a button
+local click = make("Sound", {SoundId = "rbxassetid://88442833509532", Volume = 0.6}, gui)
+UserInputService.InputBegan:Connect(function(input)
+    local kind = input.UserInputType
+    if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
+    local objects = gui.Parent:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+    for _, o in ipairs(objects) do
+        if o:IsDescendantOf(gui) then
+            game:GetService("SoundService"):PlayLocalSound(click)
+            break
+        end
+    end
+end)
+
+-- sound that plays once when the UI loads
+local loadSound = make("Sound", {SoundId = "rbxassetid://82845990304289", Volume = 0.8}, gui)
+task.spawn(function()
+    game:GetService("ContentProvider"):PreloadAsync({loadSound, click})
+    game:GetService("SoundService"):PlayLocalSound(loadSound)
+end)
+
+-- same glow around the sides of the window, every 3 seconds
+local edge = win:FindFirstChildOfClass("UIStroke")
+edge.Color = Color3.fromRGB(190, 215, 255)
+RunService.RenderStepped:Connect(function()
+    local v = math.max(0, math.sin((os.clock() % 3) / 2 * math.pi))
+    edge.Thickness = 1 + 3 * v
+    edge.Transparency = 0.75 - 0.6 * v
+end)
+
+-- TROLL TAB: visual only, other players do not see it
+local player = Players.LocalPlayer
+local AssetService = game:GetService("AssetService")
+local korbloxOn, headlessOn = false, false
+local saved = {}
+local fakeLeg
+
+local function hidePart(o, hide)
+    if not o then return end
+    if hide then
+        if saved[o] == nil then saved[o] = o.Transparency end
+        o.Transparency = 1
+    elseif saved[o] ~= nil then
+        o.Transparency, saved[o] = saved[o], nil
+    end
+end
+
+local function headless()
+    local head = player.Character and player.Character:FindFirstChild("Head")
+    if not head then return end
+    hidePart(head, headlessOn)
+    hidePart(head:FindFirstChildOfClass("Decal"), headlessOn)
+end
+
+local function korblox()
+    local char = player.Character
+    if not char then return end
+    if fakeLeg then fakeLeg:Destroy() fakeLeg = nil end
+    local upper = char:FindFirstChild("RightUpperLeg")
+    if not upper then -- R6 avatar
+        if korbloxOn then
+            fakeLeg = make("CharacterMesh", {BodyPart = Enum.BodyPart.RightLeg,
+                MeshId = 101851696, OverlayTextureId = 101851254}, char)
+        end
+        return
+    end
+    local parts = {upper, char:FindFirstChild("RightLowerLeg"), char:FindFirstChild("RightFoot")}
+    for _, p in ipairs(parts) do hidePart(p, false) end
+    if not korbloxOn then return end
+    local ok, mesh = pcall(function()
+        return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://902942096"))
+    end)
+    if not ok then warn("Korblox mesh did not load: " .. tostring(mesh)) return end
+    if not korbloxOn or char ~= player.Character or fakeLeg then mesh:Destroy() return end
+    mesh.TextureID = "rbxassetid://902843398"
+    mesh.CanCollide, mesh.CanQuery, mesh.CanTouch, mesh.Massless = false, false, false, true
+    mesh.CFrame = upper.CFrame * CFrame.new(0, (upper.Size.Y - mesh.Size.Y) / 2, 0)
+    make("WeldConstraint", {Part0 = upper, Part1 = mesh}, mesh)
+    mesh.Parent = char
+    fakeLeg = mesh
+    for _, p in ipairs(parts) do hidePart(p, true) end
+end
+
+local function switch(y, name, info, changed)
+    local row = round(box("Frame", pages[2], 0, y, 330, 62, {BackgroundTransparency = 0.92}), true)
+    local function line(text, top, size, fade)
+        box("TextLabel", row, 14, top, 250, size + 6, {Text = text, TextSize = size,
+            TextTransparency = fade, TextXAlignment = Enum.TextXAlignment.Left})
+    end
+    line(name, 8, 20, 0)
+    line(info, 35, 14, 0.35)
+    local tile = round(box("TextButton", row, 282, 13, 36, 36,
+        {BackgroundTransparency = 0, BackgroundColor3 = Color3.fromRGB(55, 55, 65)}), true)
+    local star = box("TextLabel", tile, 0, 0, 36, 36, {Text = "★", TextSize = 1,
+        TextColor3 = Color3.fromRGB(11, 16, 32), TextTransparency = 1, Rotation = -90})
+    local on = false
+    tile.Activated:Connect(function()
+        on = not on
+        tween(tile, 0.25, {BackgroundColor3 = on and WHITE or Color3.fromRGB(55, 55, 65)})
+        tween(star, 0.35, {TextSize = on and 26 or 1, TextTransparency = on and 0 or 1,
+            Rotation = on and 0 or -90}, Enum.EasingStyle.Back)
+        changed(on)
+    end)
+end
+box("TextLabel", pages[2], 4, 0, 320, 28, {Text = "Korblox and Headless", TextSize = 20,
+    TextXAlignment = Enum.TextXAlignment.Left})
+switch(36, "Korblox", "Peg leg, only you see it.", function(on) korbloxOn = on korblox() end)
+switch(106, "Headless", "Hides your head, only you see it.", function(on) headlessOn = on headless() end)
+
+-- FIX: Keep Headless and Korblox active after reset
+local function applyVisuals()
+    task.wait(0.5)
+    fakeLeg, saved = nil, {}
+    if headlessOn then headless() end
+    if korbloxOn then korblox() end
+end
+
+player.CharacterAdded:Connect(applyVisuals)
+player.CharacterAppearanceLoaded:Connect(applyVisuals)
+
+-- some games reset your body's transparency, so keep it hidden while on
+RunService.RenderStepped:Connect(function()
+    local char = player.Character
+    if not char then return end
+    if headlessOn then headless() end
+    if korbloxOn and fakeLeg and fakeLeg.Parent == char then
+        for _, name in ipairs({"RightUpperLeg", "RightLowerLeg", "RightFoot"}) do
+            hidePart(char:FindFirstChild(name), true)
+        end
+    end
+end)
+
+-- FLING SECTION (added below Headless in Troll tab)
+box("TextLabel", pages[2], 4, 180, 320, 28, {Text = "Fling", TextSize = 20,
+    TextXAlignment = Enum.TextXAlignment.Left})
+
+local selectedPlayer = nil
+local flingPlayers = {}
+
+local function getRole(targetPlayer)
+    local char = targetPlayer.Character
+    if not char then return "Unknown" end
+    if char:FindFirstChild("Knife") or targetPlayer.Backpack:FindFirstChild("Knife") then
+        return "Murderer"
+    elseif char:FindFirstChild("Sheriff") or targetPlayer.Backpack:FindFirstChild("Sheriff") then
+        return "Sheriff"
+    elseif char:FindFirstChild("Gun") or targetPlayer.Backpack:FindFirstChild("Gun") then
+        return "Gun"
+    else
+        return "Innocent"
+    end
+end
+
+local function getTools(targetPlayer)
+    local tools = {}
+    local char = targetPlayer.Character
+    if char then
+        for _, tool in ipairs(char:GetChildren()) do
+            if tool:IsA("Tool") then
+                table.insert(tools, tool.Name)
+            end
+        end
+    end
+    for _, tool in ipairs(targetPlayer.Backpack:GetChildren()) do
+        if tool:IsA("Tool") then
+            table.insert(tools, tool.Name)
+        end
+    end
+    return tools
+end
+
+local function fling(targetPlayer)
+    if not targetPlayer or not targetPlayer.Character then return end
+    local localChar = player.Character
+    if not localChar then return end
+    
+    local targetChar = targetPlayer.Character
+    local hrp = localChar:FindFirstChild("HumanoidRootPart")
+    local targetHrp = targetChar:FindFirstChild("HumanoidRootPart")
+    
+    if hrp and targetHrp then
+        hrp.CFrame = targetHrp.CFrame * CFrame.new(0, 0, 5)
+        task.wait(0.1)
+        hrp.CFrame = targetHrp.CFrame * CFrame.new(0, 0, -5)
+        task.wait(0.1)
+        hrp.CFrame = targetHrp.CFrame * CFrame.new(5, 0, 0)
+        task.wait(0.1)
+        hrp.CFrame = targetHrp.CFrame * CFrame.new(-5, 0, 0)
+        task.wait(0.1)
+        hrp.CFrame = targetHrp.CFrame * CFrame.new(0, 5, 0)
+        task.wait(0.1)
+        hrp.CFrame = targetHrp.CFrame * CFrame.new(0, -5, 0)
+    end
+end
+
+local function flingAll()
+    for _, p in ipairs(flingPlayers) do
+        if p ~= player then
+            fling(p)
+            task.wait(0.2)
+        end
+    end
+end
+
+-- Player picker dropdown
+local playerList = round(box("ScrollingFrame", pages[2], 0, 210, 330, 100, {
+    BackgroundTransparency = 0.92, CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4}))
+
+local function updatePlayerList()
+    playerList:ClearAllChildren()
+    flingPlayers = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            table.insert(flingPlayers, p)
+            local row = round(box("TextButton", playerList, 0, 0, 310, 36, {
+                Text = p.Name .. " (" .. getRole(p) .. ")", TextSize = 16,
+                BackgroundTransparency = 0.85}), true)
+            row.Size = UDim2.new(1, -10, 0, 36)
+            row.LayoutOrder = #flingPlayers
+            row.Activated:Connect(function()
+                selectedPlayer = p
+                for _, child in ipairs(playerList:GetChildren()) do
+                    if child:IsA("TextButton") then
+                        child.BackgroundColor3 = WHITE
+                    end
+                end
+                row.BackgroundColor3 = Color3.fromRGB(190, 215, 255)
+            end)
+        end
+    end
+end
+
+Players.PlayerAdded:Connect(updatePlayerList)
+Players.PlayerRemoving:Connect(updatePlayerList)
+updatePlayerList()
+
+-- Fling buttons
+local flingSelected = button(pages[2], "", 0, 320, 155, 42)
+shine(flingSelected, "Fling Selected", 0, 0, 155, 42, 18, true)
+flingSelected.Activated:Connect(function()
+    if selectedPlayer then
+        fling(selectedPlayer)
+    end
+end)
+
+local flingAllBtn = button(pages[2], "", 165, 320, 155, 42)
+shine(flingAllBtn, "Fling All", 0, 0, 155, 42, 18, true)
+flingAllBtn.Activated:Connect(function()
+    flingAll()
+end)
+
+-- Role-specific fling buttons
+local murdererBtn = button(pages[2], "", 0, 370, 105, 36)
+shine(murdererBtn, "Murderer", 0, 0, 105, 36, 16, true)
+murdererBtn.Activated:Connect(function()
+    for _, p in ipairs(flingPlayers) do
+        if getRole(p) == "Murderer" then
+            fling(p)
+            task.wait(0.2)
+        end
+    end
+end)
+
+local sheriffBtn = button(pages[2], "", 112, 370, 105, 36)
+shine(sheriffBtn, "Sheriff", 0, 0, 105, 36, 16, true)
+sheriffBtn.Activated:Connect(function()
+    for _, p in ipairs(flingPlayers) do
+        if getRole(p) == "Sheriff" then
+            fling(p)
+            task.wait(0.2)
+        end
+    end
+end)
+
+local gunBtn = button(pages[2], "", 224, 370, 105, 36)
+shine(gunBtn, "Gun", 0, 0, 105, 36, 16, true)
+gunBtn.Activated:Connect(function()
+    for _, p in ipairs(flingPlayers) do
+        if getRole(p) == "Gun" then
+            fling(p)
+            task.wait(0.2)
+        end
+    end
+end)
+
+-- Tool/inventory display
+box("TextLabel", pages[2], 4, 416, 320, 28, {Text = "Selected Player Tools:", TextSize = 16,
+    TextXAlignment = Enum.TextXAlignment.Left})
+
+local toolsDisplay = box("TextLabel", pages[2], 4, 446, 320, 20, {Text = "None", TextSize = 14,
+    TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true})
+
+task.spawn(function()
+    while true do
+        if selectedPlayer then
+            local tools = getTools(selectedPlayer)
+            if #tools > 0 then
+                toolsDisplay.Text = table.concat(tools, ", ")
+            else
+                toolsDisplay.Text = "No tools"
+            end
+        else
+            toolsDisplay.Text = "None"
+        end
+        task.wait(1)
+    end
+end)
+
+-- LOADING SCREEN, then KEY SYSTEM
+local KEY = "Fuck Off"
+win.Visible = false
+
+local holders = {} -- shining text on the current screen
+local function shine(parent, text, x, y, w, h, size, centered)
+    local holder = box("Frame", parent, x, y, w, h)
+    setText(holder, text, size, centered)
+    table.insert(holders, holder)
+    return holder
+end
+
+-- same size, night sky, drifting stars, top bar and side glow as the main UI
+local function panel()
+    local f = round(box("Frame", gui, 0, 0, 460, 340, {AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0,
+        BackgroundColor3 = Color3.fromRGB(2, 3, 6), ClipsDescendants = true}), true)
+    local sc = make("UIScale", {Scale = 0}, f)
+    local mist = box("Frame", f, 0, 92, 460, 154, {ZIndex = 0, BackgroundTransparency = 0,
+        BackgroundColor3 = Color3.fromRGB(34, 46, 74)})
+    make("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1)})}, mist)
+    local dots = {}
+    for _ = 1, 110 do
+        local d = box("Frame", f, 0, 0, 1, 1, {ZIndex = 0, BackgroundTransparency = math.random(25, 80) / 100})
+        table.insert(dots, {o = d, x = math.random(0, 459), y = math.random(0, 339), speed = math.random(3, 8)})
+    end
+    box("Frame", f, 0, 0, 460, 74, {BackgroundTransparency = 0.92})
+    shine(f, NAME, 14, 12, 430, 32, 30)
+    shine(f, CAPTION, 14, 48, 430, 20, 16)
+    local border = f:FindFirstChildOfClass("UIStroke")
+    border.Color = Color3.fromRGB(190, 215, 255)
+    local link
+    link = RunService.RenderStepped:Connect(function()
+        if not f.Parent then link:Disconnect() return end
+        for _, st in ipairs(dots) do
+            st.o.Position = UDim2.fromOffset((st.x + os.clock() * st.speed) % 460, st.y)
+        end
+        local v = math.max(0, math.sin((os.clock() % 3) / 2 * math.pi))
+        border.Thickness, border.Transparency = 1 + 3 * v, 0.75 - 0.6 * v
+    end)
+    tween(sc, 0.5, {Scale = base}, Enum.EasingStyle.Back)
+    return f, sc
+end
+
+local function closePanel(f, sc)
+    tween(sc, 0.3, {Scale = 0}).Completed:Wait()
+    for _, holder in ipairs(holders) do groups[holder] = nil end
+    holders = {}
+    f:Destroy()
+end
+
+local function loading()
+    local f, sc = panel()
+    local logo = round(box("TextLabel", f, 230, 150, 90, 90, {AnchorPoint = Vector2.new(0.5, 0.5),
+        Text = "A", TextSize = 46, BackgroundTransparency = 0.92}), true)
+    logo:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+    local bar = round(box("Frame", f, 70, 234, 320, 10, {BackgroundTransparency = 0.85}))
+    local fill = round(box("Frame", bar, 0, 0, 0, 10, {BackgroundTransparency = 0,
+        BackgroundColor3 = Color3.fromRGB(190, 215, 255)}))
+    local number = box("TextLabel", f, 0, 256, 460, 30, {Text = "0%", TextSize = 24})
+
+    local percent = 0
+    while percent < 100 do
+        local dt = RunService.RenderStepped:Wait()
+        local ok, ping = pcall(function()
+            return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
+        end)
+        if not ok or ping <= 0 then ping = 100 end
+        -- slow internet (high ping) fills slower: about 2s at 80 ms, 10s at 400 ms
+        percent = math.min(100, percent + dt * math.clamp(4000 / ping, 8, 50))
+        fill.Size = UDim2.new(percent / 100, 0, 1, 0)
+        number.Text = math.floor(percent) .. "%"
+        logo.Size = UDim2.fromOffset(90, 90) + UDim2.fromOffset(math.sin(os.clock() * 4) * 5, math.sin(os.clock() * 4) * 5)
+    end
+    closePanel(f, sc)
+end
+
+local function keySystem()
+    local f, sc = panel()
+    shine(f, "★ Key System", 0, 96, 460, 34, 26, true)
+    local input = round(box("TextBox", f, 70, 146, 320, 42, {PlaceholderText = "Enter key",
+        ClearTextOnFocus = false, BackgroundTransparency = 0.92}), true)
+    local unlock = button(f, "", 140, 202, 180, 42)
+    shine(unlock, "Unlock", 0, 0, 180, 42, 22, true)
+    local note = box("TextLabel", f, 0, 258, 460, 24, {TextSize = 15})
+    local done = Instance.new("BindableEvent")
+    local used = false
+    unlock.Activated:Connect(function()
+        if used then return end
+        if input.Text:match("^%s*(.-)%s*$") == KEY then
+            used, note.Text = true, "★ Unlocked"
+            task.wait(0.5)
+            done:Fire()
+        else
+            note.Text, note.TextColor3 = "Wrong key", Color3.fromRGB(255, 120, 120)
+            for _, x in ipairs({-14, 12, -8, 5, 0}) do -- shake
+                tween(f, 0.05, {Position = UDim2.new(0.5, x, 0.5, 0)}).Completed:Wait()
+            end
+        end
+    end)
+    done.Event:Wait()
+    done:Destroy()
+    closePanel(f, sc)
+end
+
+loading()
+keySystem()
+win.Visible, scaler.Scale = true, 0
+tween(scaler, 0.5, {Scale = base}, Enum.EasingStyle.Back)
